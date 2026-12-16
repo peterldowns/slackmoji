@@ -171,29 +171,67 @@ slackmoji download party-parrot --force                 # Replace an existing fi
 
 func newAddCommand(cfg *config) *cobra.Command {
 	return &cobra.Command{
-		Use:     "add <emoji-name> <image>",
+		Use:     "add [emoji-name] <image>",
 		Aliases: []string{"upload"},
 		Short:   "upload a custom emoji",
-		Args:    cobra.ExactArgs(2),
+		Long: cliHelp(`
+Upload an image as a custom emoji. Without an explicit emoji name, slackmoji
+infers the name from the image filename without its extension. Leading and
+trailing colons on the emoji name are trimmed.
+		`),
+		Example: cliExample(`
+slackmoji add ./party-parrot.gif                         # Uploads as :party-parrot:
+slackmoji add party-parrot ./party-parrot.gif            # Choose the emoji name
+slackmoji add :party-parrot: ./party-parrot.gif          # Surrounding colons are trimmed
+		`),
+		Args: cobra.RangeArgs(1, 2),
 		RunE: func(_ *cobra.Command, args []string) error {
-			if !emojiNamePattern.MatchString(args[0]) {
-				return errors.New("emoji name must be 1-79 lowercase letters, numbers, hyphens, or underscores")
+			name, imagePath, err := resolveAddArgs(args)
+			if err != nil {
+				return err
 			}
-			if info, err := os.Stat(args[1]); err != nil || info.IsDir() {
-				return fmt.Errorf("image not found: %s", args[1])
+			if info, err := os.Stat(imagePath); err != nil || info.IsDir() {
+				return fmt.Errorf("image not found: %s", imagePath)
 			}
 			client, hostname, cookies, token, err := connect(*cfg)
 			if err != nil {
 				return err
 			}
-			if err := uploadEmoji(client, hostname, cookies, token, args[0], args[1]); err != nil {
+			if err := uploadEmoji(client, hostname, cookies, token, name, imagePath); err != nil {
 				return err
 			}
-			color.New(color.FgGreen, color.Bold).Printf("Uploaded :%s:", args[0])
+			color.New(color.FgGreen, color.Bold).Printf("Uploaded :%s:", name)
 			fmt.Printf(" to %s\n", hostname)
 			return nil
 		},
 	}
+}
+
+func resolveAddArgs(args []string) (name string, imagePath string, err error) {
+	switch len(args) {
+	case 1:
+		imagePath = args[0]
+		name = emojiNameFromFilename(imagePath)
+	case 2:
+		name = args[0]
+		imagePath = args[1]
+	default:
+		return "", "", fmt.Errorf("accepts between 1 and 2 arg(s), received %d", len(args))
+	}
+	name = normalizeEmojiName(name)
+	if !emojiNamePattern.MatchString(name) {
+		return "", "", errors.New("emoji name must be 1-79 lowercase letters, numbers, hyphens, or underscores")
+	}
+	return name, imagePath, nil
+}
+
+func emojiNameFromFilename(path string) string {
+	base := filepath.Base(path)
+	return strings.TrimSuffix(base, filepath.Ext(base))
+}
+
+func normalizeEmojiName(name string) string {
+	return strings.Trim(name, ":")
 }
 
 func newDeleteCommand(cfg *config) *cobra.Command {

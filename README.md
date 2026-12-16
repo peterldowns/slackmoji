@@ -41,7 +41,9 @@ go install github.com/peterldowns/slackmoji@latest
 ## Commands
 
 ```sh
-# Upload
+# Upload. Omit the emoji name to infer it from the filename without its extension;
+# surrounding colons on the name are trimmed.
+slackmoji --workspace cloudexchange-inc add ./party-parrot.gif
 slackmoji --workspace cloudexchange-inc add party-parrot ./party-parrot.gif
 
 # List/Search all custom emoji
